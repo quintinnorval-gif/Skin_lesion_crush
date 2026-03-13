@@ -1,0 +1,507 @@
+
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dermal Match</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { 
+            background-color: #000; 
+            color: #fff; 
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+        }
+
+        /* Atlas Header Styles */
+        #atlas-header {
+            width: min(95vw, 420px);
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            padding: 10px;
+            border: 1px solid #222;
+            background: #050505;
+        }
+
+        .atlas-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .atlas-symbol {
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            font-weight: bold;
+            color: rgba(0,0,0,0.7);
+        }
+
+        .atlas-label {
+            font-size: 8px;
+            letter-spacing: 1px;
+            color: #888;
+            text-transform: uppercase;
+        }
+
+        /* Board Styles */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 2px;
+            background: #111;
+            padding: 4px;
+            border: 1px solid #333;
+            width: min(95vw, 420px);
+            aspect-ratio: 1/1;
+            position: relative;
+        }
+
+        .cell {
+            aspect-ratio: 1/1;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            cursor: pointer;
+        }
+
+        .cell.selected {
+            background: #222;
+            outline: 1px solid #fff;
+            z-index: 2;
+        }
+
+        .cell.hint-highlight {
+            animation: pulse-border 0.5s infinite alternate;
+        }
+
+        @keyframes pulse-border {
+            from { outline: 2px solid transparent; }
+            to { outline: 2px solid #fff; }
+        }
+
+        .lesion {
+            width: 75%;
+            height: 75%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 14px;
+            color: rgba(0,0,0,0.6);
+            user-select: none;
+            transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        }
+
+        /* Lesion Classes */
+        .macule { background: #ffb3ba; border-radius: 50%; } 
+        .papule { background: #ffdfba; border-radius: 20%; } 
+        .nodule { background: #ffffba; border-radius: 5px; } 
+        .pustule { background: #baffc9; border-radius: 50%; } 
+        .vesicle { background: #bae1ff; border-radius: 50%; opacity: 0.9; } 
+
+        .overlay-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.92);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 100;
+            text-align: center;
+        }
+
+        .quiz-card {
+            border: 1px solid #444;
+            padding: 24px;
+            background: #000;
+            max-width: 340px;
+            width: 100%;
+        }
+
+        .btn-ui {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            margin: 10px 0;
+            background: #000;
+            border: 1px solid #444;
+            color: #fff;
+            text-transform: uppercase;
+            font-size: 12px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .btn-ui:hover { border-color: #fff; background: #111; }
+
+        .feedback-pop {
+            position: fixed;
+            top: 25%;
+            font-size: 18px;
+            letter-spacing: 4px;
+            display: none;
+            z-index: 200;
+            text-transform: uppercase;
+            font-weight: bold;
+            background: #000;
+            padding: 10px 20px;
+            border: 1px solid #333;
+        }
+
+        #footer-controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-small {
+            padding: 8px 16px;
+            font-size: 10px;
+            letter-spacing: 2px;
+            border: 1px solid #333;
+            background: transparent;
+            color: #888;
+            cursor: pointer;
+        }
+        
+        .btn-small:hover { color: #fff; border-color: #666; }
+    </style>
+</head>
+<body>
+
+    <!-- Clinical Atlas Header -->
+    <div id="atlas-header">
+        <div class="atlas-item">
+            <div class="atlas-symbol macule">M</div>
+            <div class="atlas-label">Macule</div>
+        </div>
+        <div class="atlas-item">
+            <div class="atlas-symbol papule">P</div>
+            <div class="atlas-label">Papule</div>
+        </div>
+        <div class="atlas-item">
+            <div class="atlas-symbol nodule">N</div>
+            <div class="atlas-label">Nodule</div>
+        </div>
+        <div class="atlas-item">
+            <div class="atlas-symbol pustule">Pu</div>
+            <div class="atlas-label">Pustule</div>
+        </div>
+        <div class="atlas-item">
+            <div class="atlas-symbol vesicle">V</div>
+            <div class="atlas-label">Vesicle</div>
+        </div>
+    </div>
+
+    <div id="board" class="board"></div>
+
+    <!-- Quiz Overlay -->
+    <div id="quiz-overlay" class="overlay-screen">
+        <div class="quiz-card">
+            <div style="font-size: 10px; color: #888; margin-bottom: 12px; letter-spacing: 2px;">PATHOLOGY VERIFICATION</div>
+            <div id="question-text" style="margin-bottom: 24px; font-size: 16px; line-height: 1.5;">...</div>
+            <div id="quiz-options"></div>
+        </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="reset-overlay" class="overlay-screen">
+        <div class="quiz-card">
+            <div style="font-size: 10px; color: #ffb3ba; margin-bottom: 12px; letter-spacing: 2px;">STAGNANT PATHOLOGY</div>
+            <div style="margin-bottom: 24px; font-size: 16px; line-height: 1.5;">Lesions couldn't be cleared. No moves possible.</div>
+            <button class="btn-ui" onclick="init()">Restart Procedure</button>
+        </div>
+    </div>
+
+    <div id="feedback" class="feedback-pop"></div>
+
+    <div id="footer-controls">
+        <button class="btn-small" onclick="getHint()">REQUEST HINT</button>
+    </div>
+
+    <script>
+        const GRID_SIZE = 7;
+        const LESION_TYPES = [
+            { id: 'M', name: 'Macule', class: 'macule', prompts: ["Flat, discolored area <1cm?", "Level with skin, non-palpable?"] },
+            { id: 'P', name: 'Papule', class: 'papule', prompts: ["Solid, elevated lesion <1cm?", "Raised 'pimple' without pus?"] },
+            { id: 'N', name: 'Nodule', class: 'nodule', prompts: ["Deep-seated, solid lesion >1cm?", "Firm, palpable growth into dermis?"] },
+            { id: 'Pu', name: 'Pustule', class: 'pustule', prompts: ["Elevation containing purulent fluid?", "Vesicle filled with pus?"] },
+            { id: 'V', name: 'Vesicle', class: 'vesicle', prompts: ["Small elevation with clear fluid?", "A tiny fluid-filled blister?"] }
+        ];
+
+        let grid = [];
+        let score = 0; 
+        let selectedIdx = null;
+        let isProcessing = false;
+        let hintIndices = [];
+
+        function init() {
+            score = 0;
+            selectedIdx = null;
+            isProcessing = false;
+            hintIndices = [];
+            document.getElementById('reset-overlay').style.display = 'none';
+            
+            grid = Array(GRID_SIZE * GRID_SIZE).fill(null).map(() => getRandomLesion());
+            
+            // Prevent starting with matches
+            while (findMatches().length > 0) {
+                findMatches().forEach(idx => grid[idx] = getRandomLesion());
+            }
+
+            // Ensure at least one move exists
+            if (!checkPossibleMoves()) {
+                init();
+                return;
+            }
+
+            render();
+        }
+
+        function getRandomLesion() {
+            return LESION_TYPES[Math.floor(Math.random() * LESION_TYPES.length)];
+        }
+
+        function render() {
+            const board = document.getElementById('board');
+            board.innerHTML = '';
+            grid.forEach((lesion, i) => {
+                const cell = document.createElement('div');
+                cell.className = `cell ${selectedIdx === i ? 'selected' : ''}`;
+                if (hintIndices.includes(i)) cell.classList.add('hint-highlight');
+                cell.onclick = () => onCellClick(i);
+                
+                if (lesion) {
+                    const div = document.createElement('div');
+                    div.className = `lesion ${lesion.class}`;
+                    div.textContent = lesion.id;
+                    cell.appendChild(div);
+                }
+                board.appendChild(cell);
+            });
+        }
+
+        async function onCellClick(i) {
+            if (isProcessing) return;
+            if (grid[i] === null) return; 
+
+            hintIndices = [];
+
+            if (selectedIdx === null) {
+                selectedIdx = i;
+                render();
+            } else {
+                const a = selectedIdx;
+                const b = i;
+                selectedIdx = null;
+                
+                if (isNeighbor(a, b)) {
+                    await handleMove(a, b);
+                } else {
+                    render();
+                }
+            }
+        }
+
+        function isNeighbor(a, b) {
+            const r1 = Math.floor(a/GRID_SIZE), c1 = a%GRID_SIZE;
+            const r2 = Math.floor(b/GRID_SIZE), c2 = b%GRID_SIZE;
+            return Math.abs(r1-r2) + Math.abs(c1-c2) === 1;
+        }
+
+        async function handleMove(a, b) {
+            isProcessing = true;
+            [grid[a], grid[b]] = [grid[b], grid[a]];
+            render();
+
+            let matches = findMatches();
+            if (matches.length > 0) {
+                await processMatches();
+                showQuiz();
+            } else {
+                await sleep(300);
+                [grid[a], grid[b]] = [grid[b], grid[a]]; 
+                render();
+                isProcessing = false;
+            }
+        }
+
+        function findMatches(customGrid = grid) {
+            let matched = new Set();
+            for (let r=0; r<GRID_SIZE; r++) {
+                for (let c=0; c<GRID_SIZE-2; c++) {
+                    let i = r*GRID_SIZE+c;
+                    if (customGrid[i] && customGrid[i+1] && customGrid[i+2] && 
+                        customGrid[i].id === customGrid[i+1].id && customGrid[i].id === customGrid[i+2].id) {
+                        matched.add(i); matched.add(i+1); matched.add(i+2);
+                    }
+                }
+            }
+            for (let c=0; c<GRID_SIZE; c++) {
+                for (let r=0; r<GRID_SIZE-2; r++) {
+                    let i = r*GRID_SIZE+c;
+                    if (customGrid[i] && customGrid[i+GRID_SIZE] && customGrid[i+GRID_SIZE*2] && 
+                        customGrid[i].id === customGrid[i+GRID_SIZE].id && customGrid[i].id === customGrid[i+GRID_SIZE*2].id) {
+                        matched.add(i); matched.add(i+GRID_SIZE); matched.add(i+GRID_SIZE*2);
+                    }
+                }
+            }
+            return Array.from(matched);
+        }
+
+        async function processMatches() {
+            let matches = findMatches();
+            while (matches.length > 0) {
+                matches.forEach(idx => grid[idx] = null);
+                render();
+                await sleep(300);
+                
+                applyGravity();
+                render();
+                await sleep(300);
+                
+                matches = findMatches();
+            }
+        }
+
+        function applyGravity() {
+            for (let c=0; c<GRID_SIZE; c++) {
+                let emptySlots = [];
+                for (let r=GRID_SIZE-1; r>=0; r--) {
+                    let i = r*GRID_SIZE+c;
+                    if (grid[i] === null) {
+                        emptySlots.push(r);
+                    } else if (emptySlots.length > 0) {
+                        let targetR = emptySlots.shift();
+                        grid[targetR*GRID_SIZE+c] = grid[i];
+                        grid[i] = null;
+                        emptySlots.push(r);
+                    }
+                }
+            }
+        }
+
+        function showQuiz() {
+            const target = LESION_TYPES[Math.floor(Math.random() * LESION_TYPES.length)];
+            const question = target.prompts[Math.floor(Math.random() * target.prompts.length)];
+            const distractors = LESION_TYPES.filter(l => l.id !== target.id);
+            const options = [target, distractors[Math.floor(Math.random()*distractors.length)]].sort(() => Math.random()-0.5);
+
+            document.getElementById('question-text').textContent = question;
+            const container = document.getElementById('quiz-options');
+            container.innerHTML = '';
+            
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-ui';
+                btn.textContent = opt.name;
+                btn.onclick = () => checkAnswer(opt.id === target.id);
+                container.appendChild(btn);
+            });
+            document.getElementById('quiz-overlay').style.display = 'flex';
+        }
+
+        async function checkAnswer(correct) {
+            document.getElementById('quiz-overlay').style.display = 'none';
+            const feedback = document.getElementById('feedback');
+            feedback.style.display = 'block';
+
+            if (correct) {
+                feedback.textContent = "VERIFIED";
+                feedback.style.color = "#baffc9";
+                render();
+            } else {
+                feedback.textContent = "REFILLING VOID...";
+                feedback.style.color = "#ffb3ba";
+                injectRowWithGravity();
+            }
+            
+            setTimeout(async () => {
+                feedback.style.display = 'none';
+                if (!correct) {
+                   await processMatches();
+                }
+                
+                if (!checkPossibleMoves()) {
+                    document.getElementById('reset-overlay').style.display = 'flex';
+                }
+                
+                isProcessing = false;
+                render();
+            }, 800);
+        }
+
+        function injectRowWithGravity() {
+            for (let c = 0; c < GRID_SIZE; c++) {
+                if (grid[c] === null) {
+                    grid[c] = getRandomLesion();
+                }
+            }
+            render();
+            setTimeout(() => {
+                applyGravity();
+                render();
+            }, 100);
+        }
+
+        function checkPossibleMoves() {
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE - 1; c++) {
+                    if (canSwapMakeMatch(r * GRID_SIZE + c, r * GRID_SIZE + c + 1)) return true;
+                }
+            }
+            for (let c = 0; c < GRID_SIZE; c++) {
+                for (let r = 0; r < GRID_SIZE - 1; r++) {
+                    if (canSwapMakeMatch(r * GRID_SIZE + c, (r + 1) * GRID_SIZE + c)) return true;
+                }
+            }
+            return false;
+        }
+
+        function canSwapMakeMatch(idx1, idx2) {
+            if (!grid[idx1] || !grid[idx2]) return false;
+            let tempGrid = [...grid];
+            [tempGrid[idx1], tempGrid[idx2]] = [tempGrid[idx2], tempGrid[idx1]];
+            return findMatches(tempGrid).length > 0;
+        }
+
+        function getHint() {
+            if (isProcessing) return;
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE - 1; c++) {
+                    let a = r * GRID_SIZE + c;
+                    let b = r * GRID_SIZE + c + 1;
+                    if (canSwapMakeMatch(a, b)) { hintIndices = [a, b]; render(); return; }
+                }
+            }
+            for (let c = 0; c < GRID_SIZE; c++) {
+                for (let r = 0; r < GRID_SIZE - 1; r++) {
+                    let a = r * GRID_SIZE + c;
+                    let b = (r + 1) * GRID_SIZE + c;
+                    if (canSwapMakeMatch(a, b)) { hintIndices = [a, b]; render(); return; }
+                }
+            }
+        }
+
+        function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
